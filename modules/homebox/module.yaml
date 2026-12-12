@@ -1,0 +1,20 @@
+id: homebox
+name: Homebox
+version: 0.1.0
+category: inventory
+description: Home inventory and organisation.
+routes:
+  - host: homebox
+    service: homebox
+    port: 7745
+auth:
+  mode: oidc
+  access: [admin, adult]
+env:
+  HBOX_OIDC_ENABLED: "true"
+  HBOX_OIDC_ISSUER_URL: "{{issuer}}"
+  HBOX_OIDC_CLIENT_ID: "{{oidc.client_id}}"
+  HBOX_OIDC_CLIENT_SECRET: "{{oidc.client_secret}}"
+backup:
+  paths: [data]
+healthcheck: /api/v1/status

@@ -1,0 +1,148 @@
+# HomeBase base stack: Docker socket proxy, Traefik, Authentik, module manager.
+# Modules live in ${HOMEBASE_ROOT}/modules and are started by the module manager,
+# never listed here.
+
+name: homebase
+
+networks:
+  proxy:
+    name: homebase_proxy        # Traefik joins every module through this network
+  internal:
+    name: homebase_internal     # core <-> docker socket proxy, authentik <-> db
+  edge:
+    name: homebase_edge         # traefik <-> core only; modules never join, so they
+                                # cannot reach the core with forged auth headers
+
+services:
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      NETWORKS: 1
+      VOLUMES: 1
+      IMAGES: 1
+      INFO: 1
+      EVENTS: 1
+      SERVICES: 0
+      SWARM: 0
+      SECRETS: 0
+      POST: 1               # compose up/down needs write calls
+      EXEC: 0
+      BUILD: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [internal]
+
+  traefik:
+    image: traefik:${TRAEFIK_TAG:-v3.8}
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.endpoint=tcp://docker-proxy:2375
+      - --providers.docker.exposedByDefault=false
+      - --providers.docker.network=homebase_proxy
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entryPoint.to=websecure
+      - --entrypoints.web.http.redirections.entryPoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.websecure.http.tls=true
+      - --ping=true
+      - --log.level=INFO
+    ports:
+      - "80:80"
+      - "443:443"
+    networks: [proxy, edge, internal]
+    depends_on: [docker-proxy]
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  authentik-db:
+    image: docker.io/library/postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: authentik
+      POSTGRES_USER: authentik
+      POSTGRES_PASSWORD: ${PG_PASS:?set PG_PASS in .env}
+    volumes:
+      - ${HOMEBASE_ROOT:-/srv/homebase}/data/authentik/db:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d authentik -U authentik"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  authentik-server:
+    image: ghcr.io/goauthentik/server:${AUTHENTIK_TAG:-2026.11.0}
+    restart: unless-stopped
+    command: server
+    environment: &authentik-env
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?set AUTHENTIK_SECRET_KEY in .env}
+      AUTHENTIK_POSTGRESQL__HOST: authentik-db
+      AUTHENTIK_POSTGRESQL__USER: authentik
+      AUTHENTIK_POSTGRESQL__NAME: authentik
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS}
+      # First start only: creates the akadmin password and an API token for the core.
+      AUTHENTIK_BOOTSTRAP_PASSWORD: ${AUTHENTIK_BOOTSTRAP_PASSWORD:?set in .env}
+      AUTHENTIK_BOOTSTRAP_TOKEN: ${AUTHENTIK_BOOTSTRAP_TOKEN:?set in .env}
+    volumes:
+      - ${HOMEBASE_ROOT:-/srv/homebase}/data/authentik/media:/data
+      - ${HOMEBASE_ROOT:-/srv/homebase}/data/authentik/templates:/templates
+    depends_on:
+      authentik-db:
+        condition: service_healthy
+    networks: [proxy, internal]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: homebase_proxy
+      traefik.http.routers.authentik.rule: Host(`auth.${HOME_DOMAIN:?set HOME_DOMAIN in .env}`)
+      traefik.http.routers.authentik.entrypoints: websecure
+      traefik.http.routers.authentik.tls: "true"
+      traefik.http.services.authentik.loadbalancer.server.port: "9000"
+      # Shared middleware: modules with auth.mode=forward-auth attach "authentik@docker".
+      traefik.http.middlewares.authentik.forwardauth.address: http://authentik-server:9000/outpost.goauthentik.io/auth/traefik
+      traefik.http.middlewares.authentik.forwardauth.trustForwardHeader: "true"
+      traefik.http.middlewares.authentik.forwardauth.authResponseHeaders: X-authentik-username,X-authentik-groups,X-authentik-email,X-authentik-name,X-authentik-uid
+
+  authentik-worker:
+    image: ghcr.io/goauthentik/server:${AUTHENTIK_TAG:-2026.11.0}
+    restart: unless-stopped
+    command: worker
+    environment: *authentik-env
+    volumes:
+      - ${HOMEBASE_ROOT:-/srv/homebase}/data/authentik/media:/data
+      - ${HOMEBASE_ROOT:-/srv/homebase}/data/authentik/certs:/certs
+      - ${HOMEBASE_ROOT:-/srv/homebase}/data/authentik/templates:/templates
+    depends_on:
+      authentik-db:
+        condition: service_healthy
+    networks: [internal]
+
+  core:
+    build: ./core
+    image: homebase-core:dev
+    restart: unless-stopped
+    environment:
+      DOCKER_HOST: tcp://docker-proxy:2375
+      HOMEBASE_ROOT: ${HOMEBASE_ROOT:-/srv/homebase}
+      HOME_DOMAIN: ${HOME_DOMAIN}
+      AUTHENTIK_URL: http://authentik-server:9000
+      AUTHENTIK_TOKEN: ${AUTHENTIK_BOOTSTRAP_TOKEN}
+    volumes:
+      # Same path inside and out, so `docker compose` sees identical bind-mount paths.
+      - ${HOMEBASE_ROOT:-/srv/homebase}:${HOMEBASE_ROOT:-/srv/homebase}
+    depends_on: [docker-proxy, authentik-server]
+    networks: [edge, internal]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: homebase_edge
+      traefik.http.routers.core.rule: Host(`homebase.${HOME_DOMAIN}`)
+      traefik.http.routers.core.entrypoints: websecure
+      traefik.http.routers.core.tls: "true"
+      traefik.http.routers.core.middlewares: authentik@docker
+      traefik.http.services.core.loadbalancer.server.port: "8080"

@@ -1,0 +1,6 @@
+# TODO before real use: pin the image to a release tag instead of latest.
+services:
+  homebox:
+    image: ghcr.io/sysadminsmedia/homebox:latest
+    volumes:
+      - ${DATA_DIR}:/data

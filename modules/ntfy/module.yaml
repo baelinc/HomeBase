@@ -1,0 +1,20 @@
+id: ntfy
+name: ntfy
+version: 0.1.0
+category: notifications
+description: Push notifications to phones and scripts.
+routes:
+  - host: ntfy
+    service: ntfy
+    port: 80
+auth:
+  mode: native-with-token     # phone apps and scripts cannot follow a browser login
+env:
+  NTFY_BASE_URL: "https://{{host}}"
+  NTFY_BEHIND_PROXY: "true"
+  NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+  NTFY_AUTH_DEFAULT_ACCESS: deny-all
+  NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+  NTFY_ATTACHMENT_CACHE_DIR: /var/lib/ntfy/attachments
+backup:
+  paths: [data]

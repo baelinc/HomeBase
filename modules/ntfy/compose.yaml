@@ -1,0 +1,7 @@
+# TODO before real use: pin the image to a release tag instead of latest.
+services:
+  ntfy:
+    image: binwiederhier/ntfy:latest
+    command: serve
+    volumes:
+      - ${DATA_DIR}:/var/lib/ntfy

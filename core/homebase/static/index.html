@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HomeBase</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ECEFE8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101815" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="HomeBase">
+<!-- credentials: the manifest sits behind the same sign-in as the app -->
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<link rel="preload" href="/static/fonts/bricolage-grotesque-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="shell">
+  <nav class="rail" aria-label="Main">
+    <a class="brand" href="#apps" aria-label="HomeBase home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="9" width="28" height="14" rx="7" fill="currentColor"/><circle cx="23" cy="16" r="5" fill="var(--lamp)"/></svg>
+      <span>HomeBase</span>
+    </a>
+    <ul class="tabs" id="tabs"></ul>
+    <div class="who" id="who"></div>
+  </nav>
+
+  <main id="main" tabindex="-1">
+    <header class="topbar">
+      <a class="brand" href="#apps" aria-label="HomeBase home">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="9" width="28" height="14" rx="7" fill="currentColor"/><circle cx="23" cy="16" r="5" fill="var(--lamp)"/></svg>
+        <span>HomeBase</span>
+      </a>
+      <div class="avatar" id="avatar" role="img"></div>
+    </header>
+
+    <section id="view-apps" class="view" hidden aria-labelledby="h-apps">
+      <h1 id="h-apps">Apps</h1>
+      <div id="apps" class="tiles" aria-busy="true"></div>
+      <h2 class="sub">Account</h2>
+      <ul class="plain-list" id="account-links"></ul>
+    </section>
+
+    <section id="view-modules" class="view" hidden aria-labelledby="h-modules">
+      <h1 id="h-modules">Modules</h1>
+      <p class="lede" id="modules-summary"></p>
+      <ul id="panel" class="panel" aria-busy="true"></ul>
+      <ul id="module-errors" class="problems"></ul>
+    </section>
+
+    <section id="view-add" class="view" hidden aria-labelledby="h-add">
+      <h1 id="h-add">Add modules</h1>
+      <h2 class="sub">From the catalog</h2>
+      <ul id="catalog" class="rows"></ul>
+      <h2 class="sub">Add your own</h2>
+      <div class="own">
+        <p>Upload a zip file that contains <code>module.yaml</code> and <code>compose.yaml</code>. Modules run software on your server, so only add ones you trust.</p>
+        <label class="btn" for="zip">Choose zip file</label>
+        <input id="zip" type="file" accept=".zip,application/zip">
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="sheet" aria-labelledby="sheet-title">
+  <div class="sheet-grip" aria-hidden="true"></div>
+  <div id="sheet-body"></div>
+</dialog>
+
+<dialog id="confirm" class="confirm" aria-labelledby="confirm-title">
+  <form method="dialog" id="confirm-form">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <label class="check" id="confirm-check-wrap" hidden>
+      <input type="checkbox" id="confirm-check">
+      <span id="confirm-check-label"></span>
+    </label>
+    <div class="actions">
+      <button class="btn quiet" value="cancel">Cancel</button>
+      <button class="btn danger" value="ok" id="confirm-ok"></button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toasts" class="toasts" popover="manual" role="status" aria-live="polite"></div>
+<script src="/static/app.js" defer></script>
+</body>
+</html>
