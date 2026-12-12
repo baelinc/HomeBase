@@ -384,7 +384,14 @@ class Manager:
     def init_identity(self) -> dict[str, str]:
         if self.authentik is None:
             raise ManagerError("Authentik is not configured (set AUTHENTIK_URL and AUTHENTIK_TOKEN)")
-        return self.authentik.ensure_role_groups()
+        groups = self.authentik.ensure_role_groups()
+        # HomeBase itself sits behind the same sign-in, for every role (the app then
+        # shows each person only what their role allows).
+        url = f"https://homebase.{self.domain}"
+        app_pk = self.authentik.ensure_proxy_app(
+            slug="homebase", name="HomeBase", external_host=url, launch_url=url + "/")
+        self.authentik.set_access(app_pk, list(groups.values()))
+        return groups
 
 
 __all__ = ["Manager", "ManagerError", "ROLE_GROUPS"]

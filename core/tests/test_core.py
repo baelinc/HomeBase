@@ -177,6 +177,17 @@ def test_activate_is_idempotent_in_authentik(env):
     assert len(fake.db["core/groups/"]) == 4
 
 
+def test_init_creates_groups_and_homebase_sign_in_app(env):
+    mgr, fake, *_ = env
+    mgr.init_identity()
+    mgr.init_identity()  # safe to repeat
+    assert len(fake.db["core/groups/"]) == 4
+    assert len(fake.db["providers/proxy/"]) == 1
+    apps = fake.db["core/applications/"]
+    assert len(apps) == 1 and apps[0]["slug"] == "homebase"
+    assert len(fake.db["policies/bindings/"]) == 4       # every role may open HomeBase
+
+
 def test_activate_native_module_needs_no_authentik(tmp_path):
     root = tmp_path / "p"
     shutil.copytree(REPO_MODULES, root / "modules")
