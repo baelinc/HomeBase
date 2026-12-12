@@ -10,33 +10,39 @@ single login (Authentik) with one role set. See the architecture doc for the des
 | `docker-compose.yml` | Base stack: socket proxy, Traefik, Authentik (+ PostgreSQL), module manager |
 | `core/` | Module manager: manifest parser, compose renderer, Authentik client, CLI, API and the web app (`core/homebase/static`) |
 | `modules/` | The catalog: module folders (`module.yaml` + `compose.yaml`): `homebox`, `ntfy`. Installing one copies it to `/srv/homebase/modules`. |
-| `scripts/proxmox-create-lxc.sh` | Run on the Proxmox node: creates the LXC (nesting + keyctl, data volume) |
-| `scripts/bootstrap.sh` | Run in the container: installs Docker, writes `.env`, starts the stack |
+| `install.sh` | Run on the Proxmox node: creates the LXC, installs everything, supports `update` |
+| `scripts/bootstrap.sh` | Run in the container: installs Docker, writes `.env`, starts the stack, creates the role groups |
 
 ## Install
 
-On the Proxmox node:
+In the Proxmox node's shell (as root):
 
 ```bash
-CTID=200 IP=192.168.1.50/24 GW=192.168.1.1 ./scripts/proxmox-create-lxc.sh
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/baelinc/HomeBase/main/install.sh)"
 ```
 
-In the container (copy this folder to `/opt/homebase`):
+A menu offers default or advanced settings. The installer creates one unprivileged LXC
+container (Debian 12, nesting and keyctl on, a separate data disk mounted at `/srv/homebase`),
+installs Docker and HomeBase inside it, checks that Docker works, creates the role groups in
+Authentik, and prints the address, the `akadmin` password and the DNS step. If anything fails
+before it finishes, it removes the container it just made (set `HB_KEEP_ON_FAIL=1` to keep it);
+the log is `/var/log/homebase-install.log`.
+
+Unattended: `HB_YES=1 HB_DOMAIN=home.lan bash install.sh`. Optional settings: `HB_CTID`,
+`HB_HOSTNAME`, `HB_CORES`, `HB_RAM`, `HB_ROOT_GB`, `HB_DATA_GB`, `HB_STORAGE`,
+`HB_DATA_STORAGE`, `HB_TMPL_STORAGE`, `HB_BRIDGE`, `HB_IP` (`dhcp` or `10.0.0.5/24` with
+`HB_GW`), `HB_VLAN`, `HB_DNS`, `HB_PASSWORD`, `HB_REF` (branch or tag).
+
+Update later (takes a snapshot first):
 
 ```bash
-/opt/homebase/scripts/bootstrap.sh          # asks for your home domain
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/baelinc/HomeBase/main/install.sh)" -- update
 ```
 
-Then point DNS for `*.<home-domain>` at the container IP (router, or Pi-hole later), and:
+Then point DNS for `*.<home-domain>` at the container's IP (router, or Pi-hole later).
 
-```bash
-cd /opt/homebase
-docker compose exec core homebase init       # creates the four role groups in Authentik
-```
-
-Then open `https://homebase.<domain>/` on your phone or computer, sign in, and use **Add** to
-install modules and **Modules** to turn them on. The same actions are available from the
-command line: `homebase catalog`, `install`, `activate`, `deactivate`, `uninstall`, `list`.
+Manual install inside an existing Debian or Ubuntu host: copy this folder to `/opt/homebase` and
+run `scripts/bootstrap.sh`.
 
 Sign in at `https://auth.<domain>/` as `akadmin` (password: `AUTHENTIK_BOOTSTRAP_PASSWORD`
 in `.env`), create users, and add them to `homebase-admins`, `homebase-adults`,
@@ -94,7 +100,7 @@ cd core && python -m venv .venv && .venv/bin/pip install -e '.[test]' && .venv/b
 
 ## Status: what is and is not verified
 
-- Verified: unit tests (29) for manifest validation, rendering, lifecycle, dependencies,
+- Verified: `install.sh` against stubbed Proxmox commands (happy path, static IP and VLAN, bad inputs, Docker failure cleanup, update) and shellcheck, but **not on a real Proxmox node**; unit tests (29) for manifest validation, rendering, lifecycle, dependencies,
   catalog and zip install (including unsafe archives), maintenance actions, role-based
   visibility, idempotent Authentik calls (against a fake API) and the admin-only web API; the
   app was exercised in a real browser (Chromium) at phone and desktop sizes, light and dark,

@@ -26,8 +26,13 @@ chmod 700 "$ROOT/secrets"
 rm -rf "$ROOT/catalog" && cp -r "$APP_DIR/modules" "$ROOT/catalog"
 
 if [[ ! -f .env ]]; then
-  read -r -p "Home domain (modules appear at <name>.<domain>) [home.example]: " DOMAIN
-  DOMAIN="${DOMAIN:-home.example}"
+  DOMAIN="${HOMEBASE_DOMAIN:-}"
+  if [[ -z "$DOMAIN" ]]; then
+    if [[ -t 0 ]]; then
+      read -r -p "Home domain (modules appear at <name>.<domain>) [home.lan]: " DOMAIN
+    fi
+    DOMAIN="${DOMAIN:-home.lan}"
+  fi
   cp .env.example .env
   set_var() { sed -i "s|^$1=.*|$1=$2|" .env; }
   set_var HOME_DOMAIN "$DOMAIN"
@@ -37,11 +42,32 @@ if [[ ! -f .env ]]; then
   set_var AUTHENTIK_BOOTSTRAP_PASSWORD "$(openssl rand -hex 16)"
   set_var AUTHENTIK_BOOTSTRAP_TOKEN "$(openssl rand -hex 32)"
   chmod 600 .env
-  echo ".env written. The akadmin password is AUTHENTIK_BOOTSTRAP_PASSWORD in $APP_DIR/.env"
+  (umask 077; {
+    echo "HomeBase"
+    echo "  App:               https://homebase.$DOMAIN/"
+    echo "  Sign-in (Authentik): https://auth.$DOMAIN/"
+    echo "  Username:          akadmin"
+    echo "  Password:          $(grep ^AUTHENTIK_BOOTSTRAP_PASSWORD= .env | cut -d= -f2)"
+  } > /root/homebase-credentials.txt)
+  echo "Credentials saved to /root/homebase-credentials.txt"
 fi
 
 docker compose up -d --build
+
+# Authentik needs a few minutes on first start. Keep trying to create the role groups.
+echo "Waiting for Authentik to finish its first start (this can take a few minutes)..."
+ready=0
+for _ in $(seq 1 60); do
+  if docker compose exec -T core homebase init >/dev/null 2>&1; then ready=1; break; fi
+  sleep 10
+done
+if [[ $ready -eq 1 ]]; then
+  echo "Role groups created."
+else
+  echo "Authentik is not ready yet. Run later: docker compose exec core homebase init" >&2
+fi
+
+DOMAIN_NOW="$(grep ^HOME_DOMAIN= .env | cut -d= -f2)"
 echo
-echo "Base stack starting. Point DNS for *.$(grep ^HOME_DOMAIN= .env | cut -d= -f2) at this container's IP."
-echo "Then open https://auth.<domain>/ to sign in as akadmin, and run:"
-echo "  docker compose exec core homebase init"
+echo "HomeBase is up. Point DNS for *.$DOMAIN_NOW at this container's IP, then open"
+echo "  https://homebase.$DOMAIN_NOW/"
