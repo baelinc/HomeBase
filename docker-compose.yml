@@ -83,6 +83,8 @@ services:
     command: server
     environment: &authentik-env
       AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?set AUTHENTIK_SECRET_KEY in .env}
+      # Authentik 2026.11 refuses to start without its public address.
+      AUTHENTIK_WEB__BASE_URL: https://auth.${HOME_DOMAIN:?set HOME_DOMAIN in .env}
       AUTHENTIK_POSTGRESQL__HOST: authentik-db
       AUTHENTIK_POSTGRESQL__USER: authentik
       AUTHENTIK_POSTGRESQL__NAME: authentik
